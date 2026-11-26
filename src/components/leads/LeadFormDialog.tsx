@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { leadFormSchema } from "@/types/lead"
-import type { LeadFormData, LeadItem, LeadPriority, LeadStage } from "@/types/lead"
+import type { LeadFormData, LeadItem, LeadPriority } from "@/types/lead"
 import { useWorkspace } from "@/context/WorkspaceContext"
 import {
   Building2,
@@ -73,6 +73,7 @@ export function LeadFormDialog({
     formatCompactCurrency,
     formatPhoneNumber,
     cleanDigitsOnly,
+    activePipelineStages,
   } = useWorkspace()
 
   // Dynamic default values from active workspace preferences
@@ -102,23 +103,23 @@ export function LeadFormDialog({
     return {
       businessName: "",
       contactPerson: "",
-      industry: settings.industries[0] || "SaaS & Tech",
+      industry: settings.industries[0] || "Interior Design & Architecture",
       location: settings.defaultLocation || "Bengaluru, KA",
       website: "",
       email: "",
       phone: "",
       source: "Inbound Website",
-      serviceInterest: settings.services[0] || "Full-Stack MVP Development",
-      estimatedValue: settings.valuePresets[1]?.val || 350000,
+      serviceInterest: settings.services[0] || "Turnkey Luxury Residential Interiors",
+      estimatedValue: settings.valuePresets[1]?.val || 850000,
       priority: "High",
-      status: defaultStage || "New",
+      status: defaultStage || activePipelineStages[0]?.id || "Inquiry",
       notes: "",
       nextFollowUpDate: today,
       nextFollowUpTime: "14:30",
       showOnDashboard: true,
       dashboardNote: "",
     }
-  }, [leadToEdit, defaultStage, open, settings])
+  }, [leadToEdit, defaultStage, open, settings, activePipelineStages])
 
   const {
     register,
@@ -232,19 +233,30 @@ export function LeadFormDialog({
     }
   }
 
-  const handleFinalSubmit = handleSubmit((data: LeadFormData) => {
-    const digits = cleanDigitsOnly(data.phone || "")
-    const cleanedData: LeadFormData = {
-      ...data,
-      website: (data.website || "").trim(),
-      phone: digits.length >= 7 ? data.phone.trim() : "",
-      email: data.email ? data.email.trim() : "",
-      dashboardNote: (data.dashboardNote || data.notes || "").trim(),
-      showOnDashboard: Boolean(data.showOnDashboard),
+  const handleFinalSubmit = handleSubmit(
+    (data: LeadFormData) => {
+      const digits = cleanDigitsOnly(data.phone || "")
+      const cleanedData: LeadFormData = {
+        ...data,
+        website: (data.website || "").trim(),
+        phone: digits.length >= 7 ? data.phone.trim() : "",
+        email: data.email ? data.email.trim() : "",
+        dashboardNote: (data.dashboardNote || data.notes || "").trim(),
+        showOnDashboard: Boolean(data.showOnDashboard),
+      }
+      onSubmit(cleanedData)
+      onOpenChange(false)
+    },
+    (formErrors) => {
+      console.warn("Lead form validation errors:", formErrors)
+      const errorKeys = Object.keys(formErrors)
+      if (errorKeys.length > 0) {
+        const firstKey = errorKeys[0] as keyof LeadFormData
+        const err = formErrors[firstKey]
+        toast.error((err?.message as string) || "Please check required fields")
+      }
     }
-    onSubmit(cleanedData)
-    onOpenChange(false)
-  })
+  )
 
   // Detect whether user made any changes across any step
   const hasUnsavedChanges = React.useMemo(() => {
@@ -601,10 +613,14 @@ export function LeadFormDialog({
                 <Input
                   type="number"
                   placeholder="350000"
+                  value={watched.estimatedValue ? String(watched.estimatedValue) : ""}
+                  onChange={(e) => {
+                    const val = e.target.value === "" ? 0 : Number(e.target.value)
+                    setValue("estimatedValue", isNaN(val) ? 0 : val, { shouldValidate: true })
+                  }}
                   className={`h-14 pl-10 pr-24 font-mono font-bold text-xl sm:text-2xl bg-card shadow-xs ${
                     errors.estimatedValue ? "border-destructive" : ""
                   }`}
-                  {...register("estimatedValue", { valueAsNumber: true })}
                   autoFocus
                 />
                 <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
@@ -662,18 +678,18 @@ export function LeadFormDialog({
               <div>
                 <Label className="text-xs text-muted-foreground mb-1 block">Pipeline Stage</Label>
                 <div className="flex flex-wrap gap-1.5">
-                  {(["New", "In Discovery", "Proposal Sent", "Negotiation", "Won"] as LeadStage[]).map((st) => (
+                  {activePipelineStages.map((st) => (
                     <button
-                      key={st}
+                      key={st.id}
                       type="button"
-                      onClick={() => setValue("status", st)}
+                      onClick={() => setValue("status", st.id)}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer ${
-                        watched.status === st
+                        watched.status === st.id
                           ? "bg-primary text-primary-foreground border-primary font-semibold"
                           : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-secondary"
                       }`}
                     >
-                      {st}
+                      {st.label}
                     </button>
                   ))}
                 </div>

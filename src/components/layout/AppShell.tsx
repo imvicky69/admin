@@ -15,6 +15,7 @@ import {
   Command,
   LogOut,
   Building2,
+  FlaskConical,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -25,6 +26,7 @@ import { AppLogo } from "@/components/ui/app-logo"
 import { auth } from "@/lib/firebase"
 import { signOut } from "firebase/auth"
 import { subscribeToLeads } from "@/data/leadsService"
+import { subscribeToTesterRequests } from "@/data/testersService"
 
 interface AppShellProps {
   children: React.ReactNode
@@ -48,6 +50,12 @@ const mainNavItems: NavItemConfig[] = [
     to: "/leads",
     icon: Users,
     label: "Leads",
+    badgeVariant: "indigo",
+  },
+  {
+    to: "/testers",
+    icon: FlaskConical,
+    label: "Closed Testers",
     badgeVariant: "indigo",
   },
   {
@@ -87,12 +95,12 @@ export function AppShell({ children }: AppShellProps) {
   const [profileMenuOpen, setProfileMenuOpen] = React.useState(false)
   const profileMenuRef = React.useRef<HTMLDivElement>(null)
   const location = useLocation()
-  const { settings } = useWorkspace()
+  const { settings, workspaceId } = useWorkspace()
 
   const [leadsCount, setLeadsCount] = React.useState({ newLeads: 0, pipeline: 0 })
+  const [pendingTestersCount, setPendingTestersCount] = React.useState(0)
 
   React.useEffect(() => {
-    const workspaceId = auth.currentUser?.uid || "shared"
     const unsubscribe = subscribeToLeads(workspaceId, (fetchedLeads) => {
       const activeLeads = fetchedLeads.filter(l => !l.isArchived)
       setLeadsCount({
@@ -101,7 +109,14 @@ export function AppShell({ children }: AppShellProps) {
       })
     })
     return () => unsubscribe()
-  }, [auth.currentUser?.uid])
+  }, [workspaceId])
+
+  React.useEffect(() => {
+    const unsub = subscribeToTesterRequests((items) => {
+      setPendingTestersCount(items.filter((t) => t.status === "pending").length)
+    })
+    return () => unsub()
+  }, [])
 
   // Close mobile sidebar and profile dropdown on route change
   React.useEffect(() => {
@@ -260,6 +275,8 @@ export function AppShell({ children }: AppShellProps) {
                 
                 if (item.label === "Leads") {
                   computedBadge = leadsCount.newLeads > 0 ? `${leadsCount.newLeads} new` : undefined
+                } else if (item.label === "Closed Testers") {
+                  computedBadge = pendingTestersCount > 0 ? `${pendingTestersCount} pending` : undefined
                 } else if (item.label === "Pipeline") {
                   computedBadge = leadsCount.pipeline > 0 ? leadsCount.pipeline : undefined
                 }

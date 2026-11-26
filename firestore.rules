@@ -2,21 +2,42 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Security rules for Users
-    match /users/{userId} {
-      // Users can only read and write their own document
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    function isSignedIn() {
+      return request.auth != null;
     }
-    
-    // Security rules for Workspaces
-    match /workspaces/{workspaceId} {
-      // Users can only read and write workspaces they own
-      allow read, write: if request.auth != null && request.auth.uid == workspaceId;
-      
-      // Allow workspace owner full access to all subcollections (leads, settings, etc.)
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.superAdmin == true ||
+        request.auth.token.email == "rajvicky97988@gmail.com"
+      );
+    }
+
+    // Users: owner or superAdmin
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
       match /{allPaths=**} {
-        allow read, write: if request.auth != null && request.auth.uid == workspaceId;
+        allow read, write: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
       }
+    }
+
+    // Workspaces & subcollections (leads, tasks, settings): owner or superAdmin
+    match /workspaces/{workspaceId} {
+      allow read, write: if isSignedIn() && (request.auth.uid == workspaceId || isSuperAdmin());
+      match /{allPaths=**} {
+        allow read, write: if isSignedIn() && (request.auth.uid == workspaceId || isSuperAdmin());
+      }
+    }
+
+    // Play Store Closed Testing requests: superAdmin only from client
+    // (Public submissions are written via joinAsTester Cloud Function with Admin SDK)
+    match /closed_testing_requests/{requestId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // Rate limits: backend Admin SDK only
+    match /rate_limits/{docId} {
+      allow read, write: if false;
     }
   }
 }

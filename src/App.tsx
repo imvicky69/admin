@@ -4,6 +4,7 @@ import { WorkspaceProvider } from '@/context/WorkspaceContext';
 
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
+import Testers from './pages/Testers';
 import Pipeline from './pages/Pipeline';
 import Tasks from './pages/Tasks';
 import Settings from './pages/Settings';
@@ -30,6 +31,7 @@ function App() {
           <Route path="/" element={<Layout />}>
             <Route index element={<Dashboard />} />
             <Route path="leads" element={<Leads />} />
+            <Route path="testers" element={<Testers />} />
             <Route path="pipeline" element={<Pipeline />} />
             <Route path="tasks" element={<Tasks />} />
             <Route path="settings" element={<Settings />} />

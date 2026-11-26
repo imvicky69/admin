@@ -10,8 +10,8 @@ import {
   auth,
   googleProvider,
   saveUserToFirestore,
+  saveWorkspaceToFirestore,
   getWorkspaceFromFirestore,
-  callCompleteUserSignup,
   USE_CASE_PIPELINES,
 } from "@/lib/firebase"
 import { PLANS, getPlanById } from "@/lib/plans"
@@ -231,14 +231,9 @@ export default function AuthPage({ initialMode }: AuthPageProps) {
         navigate("/")
       }
     } catch (err: unknown) {
-      console.warn("Firebase Google Auth fallback:", err)
-      if (isSignUp) {
-        setSignupStep(3)
-        toast.success("Account connected!")
-      } else {
-        toast.success("Logged in successfully!")
-        navigate("/")
-      }
+      console.error("Firebase Google Auth error:", err)
+      const message = err instanceof Error ? err.message : "Google authentication failed"
+      toast.error(message)
     } finally {
       setIsLoading(false)
     }
@@ -275,12 +270,18 @@ export default function AuthPage({ initialMode }: AuthPageProps) {
       })
       navigate("/")
     } catch (err: unknown) {
-      console.warn("Firebase sign-in error or offline fallback:", err)
-      updateSettings({
-        accountEmail: email.trim(),
-      })
-      toast.success("Welcome back to your workspace!")
-      navigate("/")
+      console.error("Firebase sign-in error:", err)
+      let msg = "Invalid email or password"
+      if (err instanceof Error) {
+        if (err.message.includes("user-not-found")) {
+          msg = "No account found with this email"
+        } else if (err.message.includes("wrong-password") || err.message.includes("invalid-credential")) {
+          msg = "Incorrect password or credentials. If you created your account with Google, please click 'Continue with Google'."
+        } else {
+          msg = err.message
+        }
+      }
+      toast.error(msg)
     } finally {
       setIsLoading(false)
     }
@@ -332,17 +333,16 @@ export default function AuthPage({ initialMode }: AuthPageProps) {
       toast.success("Account credentials saved!")
       setSignupStep(3)
     } catch (err: unknown) {
-      console.warn("Firebase create user warning:", err)
-      const localId = `local-${Date.now()}`
-      setAuthUid(localId)
-      await saveUserToFirestore(localId, {
-        email: email.trim(),
-        accountOwnerName: fullName.trim(),
-        companyName: companyName.trim(),
-        role,
-      })
-      toast.success("Credentials saved!")
-      setSignupStep(3)
+      console.error("Firebase create user error:", err)
+      let msg = "Failed to create account"
+      if (err instanceof Error) {
+        if (err.message.includes("email-already-in-use")) {
+          msg = "This email is already in use. Please log in instead."
+        } else {
+          msg = err.message
+        }
+      }
+      toast.error(msg)
     } finally {
       setIsLoading(false)
     }
@@ -378,7 +378,7 @@ export default function AuthPage({ initialMode }: AuthPageProps) {
     }
 
     const uid = authUid || auth.currentUser?.uid || `user-${Date.now()}`
-    await callCompleteUserSignup({ ...workspaceData, uid })
+    await saveWorkspaceToFirestore(uid, { ...workspaceData, uid })
 
     // Give user the clean starting stage of app - empty state instead of prefilling fake dummy leads
     try {

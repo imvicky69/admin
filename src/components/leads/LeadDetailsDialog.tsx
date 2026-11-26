@@ -29,7 +29,13 @@ import {
   User,
   Archive,
   ArchiveRestore,
+  CheckCircle2,
+  Circle,
+  Plus,
+  CheckSquare,
 } from "lucide-react"
+import { subscribeToTasks, saveTask, toggleTaskComplete, deleteTask } from "@/data/tasksService"
+import type { TaskItem } from "@/types/task"
 
 export function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -80,8 +86,68 @@ export function LeadDetailsDialog({
   onDelete,
   onArchiveToggle,
 }: LeadDetailsDialogProps) {
-  const { formatCurrency, getWhatsAppUrl } = useWorkspace()
+  const { workspaceId, formatCurrency, getWhatsAppUrl } = useWorkspace()
   const [copiedField, setCopiedField] = React.useState<string | null>(null)
+
+  // Real-time tasks tagged to this lead
+  const [leadTasks, setLeadTasks] = React.useState<TaskItem[]>([])
+  const [newLeadTaskTitle, setNewLeadTaskTitle] = React.useState("")
+  const [isAddingLeadTask, setIsAddingLeadTask] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!open || !lead?.id || !workspaceId) return
+    const unsubscribe = subscribeToTasks(workspaceId, (allTasks) => {
+      setLeadTasks(allTasks.filter((t) => t.leadId === lead.id))
+    })
+    return () => unsubscribe()
+  }, [open, lead?.id, workspaceId])
+
+  const handleToggleLeadTask = async (task: TaskItem) => {
+    try {
+      await toggleTaskComplete(workspaceId, task)
+    } catch {
+      toast.error("Failed to update task")
+    }
+  }
+
+  const handleAddLeadTask = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newLeadTaskTitle.trim() || !lead) return
+    try {
+      setIsAddingLeadTask(true)
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0]
+      await saveTask(workspaceId, {
+        title: newLeadTaskTitle.trim(),
+        completed: false,
+        priority: "normal",
+        category: "Site Visit",
+        dueDate: tomorrow,
+        dueFormatted: "Tomorrow",
+        leadId: lead.id,
+        leadName: lead.contactPerson,
+        leadCompany: lead.businessName || lead.contactPerson,
+        leadStage: lead.status,
+        leadValue: lead.estimatedValue,
+        client: lead.businessName || lead.contactPerson,
+      })
+      setNewLeadTaskTitle("")
+      toast.success("Task tagged to this lead")
+    } catch {
+      toast.error("Failed to add task")
+    } finally {
+      setIsAddingLeadTask(false)
+    }
+  }
+
+  const handleDeleteLeadTask = async (taskId: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    try {
+      await deleteTask(workspaceId, taskId)
+      toast.info("Task removed")
+    } catch {
+      toast.error("Failed to remove task")
+    }
+  }
 
   if (!lead) return null
 
@@ -396,6 +462,82 @@ export function LeadDetailsDialog({
               </p>
             </div>
           )}
+
+          {/* Tagged Deliverables & Action Items */}
+          <div className="rounded-lg border border-border/80 bg-card p-3 sm:p-3.5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
+                  <CheckSquare className="h-3.5 w-3.5" />
+                </div>
+                <span className="text-xs font-semibold text-foreground">
+                  Deliverables & Tasks ({leadTasks.filter((t) => !t.completed).length} pending)
+                </span>
+              </div>
+              <Badge variant="indigo" size="sm">
+                {leadTasks.length} Total
+              </Badge>
+            </div>
+
+            {/* Quick add task for this lead */}
+            <form onSubmit={handleAddLeadTask} className="flex items-center gap-2">
+              <input
+                placeholder={`Add task for ${lead.contactPerson || lead.businessName}...`}
+                value={newLeadTaskTitle}
+                onChange={(e) => setNewLeadTaskTitle(e.target.value)}
+                className="flex-1 h-8 text-xs px-2.5 rounded-md border border-input bg-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <Button
+                type="submit"
+                size="xs"
+                disabled={!newLeadTaskTitle.trim() || isAddingLeadTask}
+                className="gap-1 text-xs shrink-0 cursor-pointer h-8"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Add</span>
+              </Button>
+            </form>
+
+            {/* Tasks list */}
+            {leadTasks.length > 0 && (
+              <div className="divide-y divide-border/50 border border-border/60 rounded-md bg-secondary/20 max-h-40 overflow-y-auto">
+                {leadTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    onClick={() => handleToggleLeadTask(t)}
+                    className="flex items-center justify-between p-2 hover:bg-muted/40 transition-colors cursor-pointer text-xs group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {t.completed ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                      ) : (
+                        <Circle className="h-3.5 w-3.5 text-muted-foreground shrink-0 hover:text-primary" />
+                      )}
+                      <span className={`truncate ${t.completed ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                        {t.title}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      {t.dueFormatted && (
+                        <span className="text-[10px] text-muted-foreground">
+                          {t.dueFormatted}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteLeadTask(t.id, e)}
+                        className="opacity-0 group-hover:opacity-100 p-0.5 text-muted-foreground hover:text-destructive cursor-pointer transition-opacity"
+                        title="Delete task"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* 5. Interactive Pipeline Stepper Progression */}
           <div className="pt-2 border-t border-border/70 space-y-2">

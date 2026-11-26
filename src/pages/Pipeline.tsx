@@ -19,7 +19,6 @@ import {
 } from "lucide-react"
 import { useWorkspace } from "@/context/WorkspaceContext"
 import { subscribeToLeads, saveLead, deleteLead } from "@/data/leadsService"
-import { auth } from "@/lib/firebase"
 import type { LeadItem, LeadFormData, LeadStage } from "@/types/lead"
 import { LeadFormDialog } from "@/components/leads/LeadFormDialog"
 import { LeadDetailsDialog, WhatsAppIcon } from "@/components/leads/LeadDetailsDialog"
@@ -35,9 +34,8 @@ export default function Pipeline() {
     pipelineTemplates,
     setPipelineTemplate,
     isSyncing,
+    workspaceId,
   } = useWorkspace()
-
-  const workspaceId = auth.currentUser?.uid || "shared"
 
   // Live Firestore leads state
   const [leads, setLeads] = React.useState<LeadItem[]>([])
@@ -403,7 +401,17 @@ export default function Pipeline() {
         } gap-4 items-start`}
       >
         {activePipelineStages.map((column, colIdx) => {
-          const columnDeals = filteredLeads.filter((l) => l.status === column.id)
+          const columnDeals = filteredLeads.filter((l) => {
+            if (l.status === column.id) return true
+            // If lead has a status not present in any column in the active template, show it in column 0
+            if (colIdx === 0) {
+              const isMappedToAnyStage = activePipelineStages.some((s) => s.id === l.status)
+              if (!isMappedToAnyStage && l.status !== "Lost" && (l.status !== "Won" || !activePipelineStages.some((s) => s.id === "Won"))) {
+                return true
+              }
+            }
+            return false
+          })
           const columnTotalValue = columnDeals.reduce((acc, l) => acc + (l.estimatedValue || 0), 0)
           const isDragTarget = dragOverStage === column.id
 
@@ -429,8 +437,14 @@ export default function Pipeline() {
                         ? "bg-amber-500"
                         : column.color === "sky"
                         ? "bg-sky-500"
+                        : column.color === "blue"
+                        ? "bg-blue-500"
                         : column.color === "indigo"
                         ? "bg-indigo-500"
+                        : column.color === "purple"
+                        ? "bg-purple-500"
+                        : column.color === "rose"
+                        ? "bg-rose-500"
                         : "bg-slate-500"
                     }`}
                   />

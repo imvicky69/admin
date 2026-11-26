@@ -24,7 +24,6 @@ import { toast } from "sonner"
 import type { LeadItem, LeadFormData, LeadStage, LeadPriority } from "@/types/lead"
 import { hasValidPhone, hasValidEmail } from "@/types/lead"
 import { subscribeToLeads, saveLead, deleteLead } from "@/data/leadsService"
-import { auth } from "@/lib/firebase"
 import { LeadWidgets } from "@/components/leads/LeadWidgets"
 import { LeadFormDialog } from "@/components/leads/LeadFormDialog"
 import { LeadDetailsDialog, WhatsAppIcon } from "@/components/leads/LeadDetailsDialog"
@@ -55,10 +54,8 @@ const priorityBadgeVariant: Record<
 }
 
 export default function Leads() {
-  const { settings, formatCurrency, getWhatsAppUrl } = useWorkspace()
+  const { settings, formatCurrency, getWhatsAppUrl, workspaceId } = useWorkspace()
   const [leads, setLeads] = React.useState<LeadItem[]>([])
-
-  const workspaceId = auth.currentUser?.uid || "shared"
 
   React.useEffect(() => {
     const unsubscribe = subscribeToLeads(workspaceId, (fetchedLeads) => {

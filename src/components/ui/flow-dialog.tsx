@@ -66,17 +66,44 @@ export function FlowDialog({
     }
   }, [hasUnsavedChanges, onOpenChange])
 
-  // Escape key & body overflow management
+  const handleNext = React.useCallback(() => {
+    if (isSubmitting) return
+    if (isLast) {
+      onSubmit()
+    } else {
+      onNext()
+    }
+  }, [isLast, isSubmitting, onSubmit, onNext])
+
+  // Escape key, Enter key & body overflow management
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && open) {
+      if (!open) return
+
+      if (e.key === "Escape") {
         if (showExitConfirm) {
           setShowExitConfirm(false)
         } else {
           handleRequestClose()
         }
+        return
+      }
+
+      if (e.key === "Enter" && !e.shiftKey) {
+        if (showExitConfirm) return
+        const target = e.target as HTMLElement | null
+        if (target) {
+          // If typing inside textarea, preserve newline
+          if (target.tagName === "TEXTAREA") return
+          // If focus is on Close button, allow standard click
+          if (target.getAttribute("aria-label") === "Close") return
+        }
+
+        e.preventDefault()
+        handleNext()
       }
     }
+
     if (open) {
       document.body.style.overflow = "hidden"
       window.addEventListener("keydown", handleKeyDown)
@@ -87,17 +114,10 @@ export function FlowDialog({
       document.body.style.overflow = ""
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [open, showExitConfirm, handleRequestClose])
+  }, [open, showExitConfirm, handleRequestClose, handleNext])
 
   if (!open) return null
 
-  const handleNext = () => {
-    if (isLast) {
-      onSubmit()
-    } else {
-      onNext()
-    }
-  }
 
   const handleConfirmDiscard = () => {
     setShowExitConfirm(false)

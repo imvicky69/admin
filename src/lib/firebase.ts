@@ -10,26 +10,25 @@ import {
   getDoc,
   serverTimestamp,
 } from "firebase/firestore"
-import { getFunctions, httpsCallable } from "firebase/functions"
 import { getStorage } from "firebase/storage"
 
 const firebaseConfig = {
   apiKey:
     import.meta.env.VITE_FIREBASE_API_KEY ||
     import.meta.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
-    "AIzaSyCaBYWUPo96v_Pd5QMvSoxOrvkSui-GjxY",
+    "AIzaSyCSrqlszJ0OMXv9_DNJVkxlPts1oyRSl9U",
   authDomain:
     import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ||
     import.meta.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
-    "in-fyn.firebaseapp.com",
+    "xweet-in.firebaseapp.com",
   projectId:
     import.meta.env.VITE_FIREBASE_PROJECT_ID ||
     import.meta.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-    "in-fyn",
+    "xweet-in",
   storageBucket:
     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ||
     import.meta.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
-    "in-fyn.firebasestorage.app",
+    "xweet-in.firebasestorage.app",
   messagingSenderId:
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
     import.meta.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ||
@@ -37,14 +36,13 @@ const firebaseConfig = {
   appId:
     import.meta.env.VITE_FIREBASE_APP_ID ||
     import.meta.env.NEXT_PUBLIC_FIREBASE_APP_ID ||
-    "1:832036354347:web:63ed3bb59d25622fa16d6e",
+    "1:835549305136:web:5812ac144b557fbe0bd0f5",
 }
 
 // Initialize Firebase safely
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getFirestore(app)
-export const functions = getFunctions(app, "asia-south2")
 export const storage = getStorage(app)
 export const googleProvider = new GoogleAuthProvider()
 
@@ -187,38 +185,4 @@ export async function getWorkspaceFromFirestore(userId: string) {
   }
 }
 
-/**
- * Call the completeUserSignup Cloud Function with automatic Firestore fallback
- */
-export async function callCompleteUserSignup(data: WorkspaceFirestoreData) {
-  try {
-    const completeFn = httpsCallable(functions, "completeUserSignup")
-    const res = await completeFn(data)
-    return { success: true, result: res.data }
-  } catch (fnError) {
-    console.warn("completeUserSignup Cloud Function fallback to direct Firestore:", fnError)
-    const uid = data.uid || auth.currentUser?.uid || `user-${Date.now()}`
-    return await saveWorkspaceToFirestore(uid, data)
-  }
-}
-
-/**
- * Call the inviteCoworker Cloud Function with automatic Firestore fallback
- */
-export async function callInviteCoworker(data: {
-  email: string
-  fullName: string
-  role: string
-  title: string
-  department: string
-}) {
-  try {
-    const inviteFn = httpsCallable(functions, "inviteCoworker")
-    const res = await inviteFn(data)
-    return { success: true, result: res.data }
-  } catch (err) {
-    console.warn("inviteCoworker Cloud Function fallback:", err)
-    return { success: false, error: err }
-  }
-}
 

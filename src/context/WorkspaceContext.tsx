@@ -1,7 +1,8 @@
 import * as React from "react"
 import { db, auth } from "@/lib/firebase"
 import { doc, setDoc, onSnapshot, serverTimestamp } from "firebase/firestore"
-import { onAuthStateChanged } from "firebase/auth"
+import { onAuthStateChanged, type User } from "firebase/auth"
+import { migrateSharedLeadsToUserWorkspace } from "@/data/leadsService"
 
 export interface PipelineStageConfig {
   id: string
@@ -17,11 +18,40 @@ export interface PipelineTemplateConfig {
 }
 
 export const WORKSPACE_PIPELINE_TEMPLATES: Record<string, PipelineTemplateConfig> = {
+  Interior: {
+    id: "Interior",
+    name: "Interior Design & Architecture",
+    description: "Inquiry, Site Consultation, 3D Renders, BOQ Estimation, Execution & Handover",
+    stages: [
+      { id: "Inquiry", label: "Inquiry & Floorplan", color: "slate" },
+      { id: "Site Visit", label: "Site Visit & Brief", color: "indigo" },
+      { id: "3D Design", label: "3D Concept & Moodboard", color: "sky" },
+      { id: "Proposal Sent", label: "BOQ & Estimate Sent", color: "blue" },
+      { id: "Negotiation", label: "Contract & Advance", color: "amber" },
+      { id: "Execution", label: "Site Execution & Sourcing", color: "purple" },
+      { id: "Won", label: "Handover / Completed", color: "emerald" },
+    ],
+  },
+  Turnkey: {
+    id: "Turnkey",
+    name: "Turnkey Design & Build",
+    description: "Measurements, SOW, Commercial BOQ, Procurement, Fitout & Handover",
+    stages: [
+      { id: "New", label: "Client Lead", color: "slate" },
+      { id: "Site Visit", label: "Site Measurements", color: "indigo" },
+      { id: "3D Design", label: "Floorplans & 3D Views", color: "sky" },
+      { id: "Proposal Sent", label: "Commercial BOQ Sent", color: "blue" },
+      { id: "Negotiation", label: "Advance & Agreement", color: "amber" },
+      { id: "Execution", label: "Procurement & Carpentry", color: "purple" },
+      { id: "Won", label: "Snag Signoff / Handover", color: "emerald" },
+    ],
+  },
   Agency: {
     id: "Agency",
     name: "Agency & Studio",
     description: "Multi-client scoping, design sprints & engineering retainers",
     stages: [
+      { id: "New", label: "Inbound Lead", color: "slate" },
       { id: "In Discovery", label: "Discovery", color: "indigo" },
       { id: "Proposal Sent", label: "Proposal Sent", color: "sky" },
       { id: "Negotiation", label: "Negotiation", color: "amber" },
@@ -45,9 +75,10 @@ export const WORKSPACE_PIPELINE_TEMPLATES: Record<string, PipelineTemplateConfig
     name: "B2B High Velocity",
     description: "Fast-moving qualification, demo sessions & enterprise closing",
     stages: [
-      { id: "Contacted", label: "Qualified Lead", color: "slate" },
-      { id: "In Discovery", label: "Demo & Solution", color: "indigo" },
-      { id: "Proposal Sent", label: "Proposal Sent", color: "sky" },
+      { id: "New", label: "Inbound Lead", color: "slate" },
+      { id: "Contacted", label: "Qualified Lead", color: "indigo" },
+      { id: "In Discovery", label: "Demo & Solution", color: "sky" },
+      { id: "Proposal Sent", label: "Proposal Sent", color: "blue" },
       { id: "Negotiation", label: "Legal / Negotiation", color: "amber" },
       { id: "Won", label: "Closed Won", color: "emerald" },
     ],
@@ -333,11 +364,16 @@ interface WorkspaceContextType {
   activePipelineStages: PipelineStageConfig[]
   pipelineTemplates: Record<string, PipelineTemplateConfig>
   setPipelineTemplate: (templateId: string) => void
+  currentUser: User | null
+  isAuthLoading: boolean
+  workspaceId: string
 }
 
 const WorkspaceContext = React.createContext<WorkspaceContextType | undefined>(undefined)
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  const [currentUser, setCurrentUser] = React.useState<User | null>(auth.currentUser)
+  const [isAuthLoading, setIsAuthLoading] = React.useState(true)
   const [isSyncing, setIsSyncing] = React.useState(false)
   const [lastSyncedAt, setLastSyncedAt] = React.useState<Date | null>(null)
 
@@ -364,7 +400,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     let unsubscribeFirestore: (() => void) | null = null
 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user)
+      setIsAuthLoading(false)
       if (user) {
+        // Automatically migrate any orphaned leads from 'shared' into the authenticated user's workspace
+        migrateSharedLeadsToUserWorkspace(user.uid).catch(console.warn)
+
         const workspaceDocRef = doc(db, "workspaces", user.uid)
         unsubscribeFirestore = onSnapshot(
           workspaceDocRef,
@@ -440,6 +481,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       try {
         const workspaceDocRef = doc(db, "workspaces", user.uid)
         const userDocRef = doc(db, "users", user.uid)
+        const userPrefRef = doc(db, "users", user.uid, "preferences", "workspace")
+
         await Promise.all([
           setDoc(
             workspaceDocRef,
@@ -455,7 +498,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             {
               workspaceName: (nextSettings as WorkspaceSettings).workspaceName,
               companyName: (nextSettings as WorkspaceSettings).companyName,
+              accountOwnerName: (nextSettings as WorkspaceSettings).accountOwnerName,
               companyLogoUrl: (nextSettings as WorkspaceSettings).companyLogoUrl || "",
+              preferences: {
+                ...(nextSettings as WorkspaceSettings),
+              },
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ),
+          setDoc(
+            userPrefRef,
+            {
+              ...(nextSettings as WorkspaceSettings),
               updatedAt: serverTimestamp(),
             },
             { merge: true }
@@ -653,6 +708,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         activePipelineStages,
         pipelineTemplates: WORKSPACE_PIPELINE_TEMPLATES,
         setPipelineTemplate,
+        currentUser,
+        isAuthLoading,
+        workspaceId: currentUser?.uid || "shared",
       }}
     >
       {children}

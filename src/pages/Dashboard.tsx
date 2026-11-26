@@ -30,6 +30,7 @@ import {
   StickyNote,
   Pin,
   Phone,
+  Tag,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useWorkspace } from "@/context/WorkspaceContext"
@@ -39,16 +40,8 @@ import { WhatsAppIcon } from "@/components/leads/LeadDetailsDialog"
 import { LeadFormDialog } from "@/components/leads/LeadFormDialog"
 import { getFollowUpStatus } from "@/lib/formatters"
 import { subscribeToLeads, saveLead } from "@/data/leadsService"
-import { auth } from "@/lib/firebase"
-
-interface Milestone {
-  id: string
-  title: string
-  client: string
-  due: string
-  urgent: boolean
-  done: boolean
-}
+import { subscribeToTasks, saveTask, deleteTask, toggleTaskComplete } from "@/data/tasksService"
+import type { TaskItem } from "@/types/task"
 
 interface QuickNoteItem {
   id: string
@@ -59,8 +52,7 @@ interface QuickNoteItem {
 
 export default function Dashboard() {
   const navigate = useNavigate()
-  const { settings, formatCurrency, formatCompactCurrency, getWhatsAppUrl } = useWorkspace()
-  const workspaceId = auth.currentUser?.uid || "shared"
+  const { settings, formatCurrency, formatCompactCurrency, getWhatsAppUrl, workspaceId } = useWorkspace()
 
   // Live leads from Firestore
   const [dashboardLeads, setDashboardLeads] = React.useState<LeadItem[]>([])
@@ -142,22 +134,21 @@ export default function Dashboard() {
     }
   }
 
-  // Milestones State with localStorage persistence
-  const [milestones, setMilestones] = React.useState<Milestone[]>(() => {
-    const saved = localStorage.getItem("xweet_dashboard_milestones")
-    if (saved) {
-      try {
-        return JSON.parse(saved)
-      } catch {
-        return []
-      }
-    }
-    return []
-  })
+  // Live Deliverables & Tasks from Firestore
+  const [tasks, setTasks] = React.useState<TaskItem[]>([])
 
   React.useEffect(() => {
-    localStorage.setItem("xweet_dashboard_milestones", JSON.stringify(milestones))
-  }, [milestones])
+    if (!workspaceId) return
+    const unsubscribeTasks = subscribeToTasks(workspaceId, (fetchedTasks) => {
+      setTasks(fetchedTasks)
+    })
+    return () => unsubscribeTasks()
+  }, [workspaceId])
+
+  const pendingTasksCount = React.useMemo(
+    () => tasks.filter((t) => !t.completed).length,
+    [tasks]
+  )
 
   // Quick Notes State with localStorage persistence
   const [notes, setNotes] = React.useState<QuickNoteItem[]>(() => {
@@ -207,44 +198,49 @@ export default function Dashboard() {
     }
   }, [settings.timezone, settings.currency.locale])
 
-  // Milestone actions
-  const toggleMilestone = (id: string) => {
-    setMilestones((prev) =>
-      prev.map((m) => {
-        if (m.id === id) {
-          const updated = !m.done
-          if (updated) {
-            toast.success(`Completed: ${m.title}`)
-          }
-          return { ...m, done: updated }
-        }
-        return m
-      })
-    )
+  // Milestone / Task actions
+  const toggleMilestone = async (task: TaskItem) => {
+    try {
+      await toggleTaskComplete(workspaceId, task)
+      if (!task.completed) {
+        toast.success(`Completed: ${task.title}`)
+      }
+    } catch {
+      toast.error("Failed to update deliverable")
+    }
   }
 
-  const handleAddMilestone = (e: React.FormEvent) => {
+  const handleAddMilestone = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newMilestoneTitle.trim()) return
-    const newM: Milestone = {
-      id: `m-${Date.now()}`,
-      title: newMilestoneTitle.trim(),
-      client: newMilestoneClient.trim() || "Internal",
-      due: "Pending IST",
-      urgent: false,
-      done: false,
+    try {
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0]
+      await saveTask(workspaceId, {
+        title: newMilestoneTitle.trim(),
+        client: newMilestoneClient.trim() || "Workspace Project",
+        category: "General",
+        completed: false,
+        priority: "normal",
+        dueDate: tomorrow,
+        dueFormatted: "Tomorrow",
+      })
+      setNewMilestoneTitle("")
+      setNewMilestoneClient("")
+      setShowAddMilestone(false)
+      toast.success("New deliverable added to workspace")
+    } catch {
+      toast.error("Failed to add deliverable")
     }
-    setMilestones((prev) => [newM, ...prev])
-    setNewMilestoneTitle("")
-    setNewMilestoneClient("")
-    setShowAddMilestone(false)
-    toast.success("New milestone added")
   }
 
-  const handleDeleteMilestone = (id: string, e: React.MouseEvent) => {
+  const handleDeleteMilestone = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    setMilestones((prev) => prev.filter((m) => m.id !== id))
-    toast.info("Milestone removed")
+    try {
+      await deleteTask(workspaceId, id)
+      toast.info("Deliverable removed")
+    } catch {
+      toast.error("Failed to remove deliverable")
+    }
   }
 
   // Quick Note actions
@@ -289,10 +285,10 @@ Currency: Indian Rupee (INR ₹)
 • Kite Fintech Ventures (Gurugram): ₹4,80,000 [Brand Refresh & Webflow Engine]
 
 3. PENDING MILESTONES & TASKS
-${milestones
+${tasks
   .map(
-    (m) =>
-      `• [${m.done ? "DONE" : "PENDING"}] ${m.title} (${m.client}) - Due: ${m.due}`
+    (t) =>
+      `• [${t.completed ? "DONE" : "PENDING"}] ${t.title} (${t.client || "General"}) - Due: ${t.dueFormatted || t.dueDate || "Pending"}`
   )
   .join("\n")}
 
@@ -314,8 +310,6 @@ Generated by Xweet Suite - Indian Freelance Command HQ
     URL.revokeObjectURL(url)
     toast.success("Executive summary report downloaded successfully")
   }
-
-  const pendingMilestonesCount = milestones.filter((m) => !m.done).length
 
   return (
     <PageContainer>
@@ -502,24 +496,27 @@ Generated by Xweet Suite - Indian Freelance Command HQ
         </Card>
 
         {/* Pending Tasks */}
-        <Card className="hover:border-primary/40 transition-colors">
+        <Card
+          onClick={() => navigate("/tasks")}
+          className="hover:border-primary/40 transition-colors cursor-pointer group"
+        >
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider group-hover:text-primary transition-colors">
               Pending Deliverables
             </CardTitle>
-            <div className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-secondary text-primary">
+            <div className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-secondary text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
               <Clock className="h-3.5 w-3.5" />
             </div>
           </CardHeader>
           <CardContent className="space-y-1">
-            <div className="text-2xl font-bold tracking-tight text-foreground">
-              {pendingMilestonesCount} Remaining
+            <div className="text-2xl font-bold tracking-tight text-foreground font-mono">
+              {pendingTasksCount} Remaining
             </div>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className={`font-medium ${pendingMilestonesCount > 0 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
-                {pendingMilestonesCount > 0 ? `${pendingMilestonesCount} pending` : "All caught up"}
+              <span className={`font-medium ${pendingTasksCount > 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                {pendingTasksCount > 0 ? `${pendingTasksCount} pending` : "All caught up"}
               </span>
-              <span>• {pendingMilestonesCount > 0 ? "track deadlines" : "0 overdue"}</span>
+              <span>• view task board →</span>
             </div>
           </CardContent>
         </Card>
@@ -732,12 +729,14 @@ Generated by Xweet Suite - Indian Freelance Command HQ
           <CardHeader className="border-b border-border/60 pb-3">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle>Milestones & Deliverables</CardTitle>
-                <CardDescription>Click checkbox to toggle completed state</CardDescription>
+                <CardTitle className="flex items-center gap-2">
+                  <span>Milestones & Deliverables</span>
+                </CardTitle>
+                <CardDescription>Click checkbox to toggle completed state • Synced with Tasks</CardDescription>
               </div>
               <div className="flex items-center gap-1.5">
-                <Badge variant={pendingMilestonesCount > 0 ? "indigo" : "success"} size="sm">
-                  {pendingMilestonesCount} Pending
+                <Badge variant={pendingTasksCount > 0 ? "indigo" : "success"} size="sm">
+                  {pendingTasksCount} Pending
                 </Badge>
                 <Button
                   variant="ghost"
@@ -752,7 +751,7 @@ Generated by Xweet Suite - Indian Freelance Command HQ
             </div>
           </CardHeader>
 
-          <CardContent className="p-0 flex-1">
+          <CardContent className="p-0 flex-1 flex flex-col">
             {/* Inline Add Milestone Form */}
             {showAddMilestone && (
               <form onSubmit={handleAddMilestone} className="p-3 border-b border-border/60 bg-muted/20 space-y-2">
@@ -765,7 +764,7 @@ Generated by Xweet Suite - Indian Freelance Command HQ
                     autoFocus
                   />
                   <Input
-                    placeholder="Client name"
+                    placeholder="Client / Project"
                     value={newMilestoneClient}
                     onChange={(e) => setNewMilestoneClient(e.target.value)}
                     className="h-7 text-xs bg-card w-28"
@@ -777,18 +776,18 @@ Generated by Xweet Suite - Indian Freelance Command HQ
                     variant="ghost"
                     size="xs"
                     onClick={() => setShowAddMilestone(false)}
-                    className="h-6 text-xs"
+                    className="h-6 text-xs cursor-pointer"
                   >
                     Cancel
                   </Button>
-                  <Button type="submit" size="xs" className="h-6 text-xs">
+                  <Button type="submit" size="xs" className="h-6 text-xs cursor-pointer">
                     Save
                   </Button>
                 </div>
               </form>
             )}
 
-            {milestones.length === 0 ? (
+            {tasks.length === 0 ? (
               <div className="p-8 text-center space-y-2.5 flex-1 flex flex-col items-center justify-center">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-secondary text-muted-foreground mx-auto">
                   <CheckCircle2 className="h-5 w-5" />
@@ -810,44 +809,57 @@ Generated by Xweet Suite - Indian Freelance Command HQ
                 </Button>
               </div>
             ) : (
-              <div className="divide-y divide-border/60">
-                {milestones.map((task) => (
+              <div className="divide-y divide-border/60 flex-1">
+                {tasks.slice(0, 6).map((task) => (
                   <div
                     key={task.id}
-                    onClick={() => toggleMilestone(task.id)}
-                    className="flex items-start gap-3 px-4 py-3 hover:bg-muted/30 transition-colors cursor-pointer group"
+                    onClick={() => toggleMilestone(task)}
+                    className="flex items-start gap-3 px-4 py-2.5 hover:bg-muted/30 transition-colors cursor-pointer group"
                   >
-                    {task.done ? (
-                      <CheckCircle2 className="h-4 w-4 mt-0.5 text-primary shrink-0 transition-transform active:scale-90" />
+                    {task.completed ? (
+                      <CheckCircle2 className="h-4 w-4 mt-0.5 text-emerald-500 shrink-0 transition-transform active:scale-90" />
                     ) : (
-                      <Circle className="h-4 w-4 mt-0.5 text-muted-foreground/70 shrink-0 hover:text-primary transition-transform active:scale-90" />
+                      <Circle className={`h-4 w-4 mt-0.5 shrink-0 transition-transform active:scale-90 ${task.priority === "urgent" ? "text-amber-500" : "text-muted-foreground/70 hover:text-primary"}`} />
                     )}
 
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p
-                        className={`text-xs font-medium transition-all ${
-                          task.done
-                            ? "line-through text-muted-foreground"
-                            : "text-foreground group-hover:text-primary"
-                        }`}
-                      >
-                        {task.title}
-                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p
+                          className={`text-xs font-medium transition-all ${
+                            task.completed
+                              ? "line-through text-muted-foreground"
+                              : "text-foreground group-hover:text-primary"
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        {task.leadName && (
+                          <span className="inline-flex items-center gap-1 px-1 py-0.2 rounded text-[10px] font-medium bg-primary/10 text-primary border border-primary/20">
+                            <Tag className="h-2.5 w-2.5" />
+                            {task.leadName}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-muted-foreground">
-                        {task.client} • {task.due}
+                        {task.client || "Deliverable"} • {task.dueFormatted || task.dueDate || "Due soon"}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-1">
-                      {task.urgent && !task.done && (
+                      {task.priority === "urgent" && !task.completed && (
                         <Badge variant="warning" size="sm">
                           Urgent
+                        </Badge>
+                      )}
+                      {task.priority === "high" && !task.completed && (
+                        <Badge variant="indigo" size="sm">
+                          High
                         </Badge>
                       )}
                       <button
                         type="button"
                         onClick={(e) => handleDeleteMilestone(task.id, e)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive transition-opacity"
+                        className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive transition-opacity cursor-pointer"
                         title="Remove"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -855,6 +867,20 @@ Generated by Xweet Suite - Indian Freelance Command HQ
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {tasks.length > 0 && (
+              <div className="p-2 border-t border-border/60 bg-muted/10 text-center">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => navigate("/tasks")}
+                  className="w-full text-xs text-muted-foreground hover:text-primary gap-1 cursor-pointer"
+                >
+                  <span>View all {tasks.length} tasks in Deliverables board</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Button>
               </div>
             )}
           </CardContent>

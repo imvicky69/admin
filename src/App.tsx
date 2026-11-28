@@ -8,6 +8,7 @@ import Testers from './pages/Testers';
 import Pipeline from './pages/Pipeline';
 import Tasks from './pages/Tasks';
 import Settings from './pages/Settings';
+import Wallpapers from './pages/Wallpapers';
 import AuthPage from './pages/Auth';
 
 function Layout() {
@@ -34,6 +35,7 @@ function App() {
             <Route path="testers" element={<Testers />} />
             <Route path="pipeline" element={<Pipeline />} />
             <Route path="tasks" element={<Tasks />} />
+            <Route path="wallpapers" element={<Wallpapers />} />
             <Route path="settings" element={<Settings />} />
           </Route>
         </Routes>

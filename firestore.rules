@@ -35,8 +35,20 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
-    // Rate limits: backend Admin SDK only
+    // Rate limits & FreshWalls auto-bridge collections: backend Admin SDK only
     match /rate_limits/{docId} {
+      allow read, write: if false;
+    }
+
+    match /freshwalls_bridge/{docId} {
+      allow read, write: if false;
+    }
+
+    match /freshwalls_bridge_items/{docId} {
+      allow read, write: if false;
+    }
+
+    match /freshwalls_bridge_runs/{docId} {
       allow read, write: if false;
     }
   }

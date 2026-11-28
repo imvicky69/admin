@@ -16,6 +16,7 @@ import {
   LogOut,
   Building2,
   FlaskConical,
+  Image as ImageIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -56,6 +57,12 @@ const mainNavItems: NavItemConfig[] = [
     to: "/testers",
     icon: FlaskConical,
     label: "Closed Testers",
+    badgeVariant: "indigo",
+  },
+  {
+    to: "/wallpapers",
+    icon: ImageIcon,
+    label: "Wallpaper Studio",
     badgeVariant: "indigo",
   },
   {

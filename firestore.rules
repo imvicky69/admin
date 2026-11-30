@@ -35,6 +35,11 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    // Uniform App Configs (consumed publicly via api.xweet.in/v1/apps/:appId/config)
+    match /app_configs/{appId} {
+      allow read, write: if isSuperAdmin();
+    }
+
     // Rate limits & FreshWalls auto-bridge collections: backend Admin SDK only
     match /rate_limits/{docId} {
       allow read, write: if false;

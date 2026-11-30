@@ -17,6 +17,7 @@ import {
   Building2,
   FlaskConical,
   Image as ImageIcon,
+  Smartphone,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -63,6 +64,12 @@ const mainNavItems: NavItemConfig[] = [
     to: "/wallpapers",
     icon: ImageIcon,
     label: "Wallpaper Studio",
+    badgeVariant: "indigo",
+  },
+  {
+    to: "/apps",
+    icon: Smartphone,
+    label: "App Configs",
     badgeVariant: "indigo",
   },
   {

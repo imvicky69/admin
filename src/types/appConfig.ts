@@ -62,11 +62,14 @@ export const DEFAULT_APP_CONFIG_PRESETS: AppConfigDoc[] = [
     packageName: "in.xweet.wallpapers",
     storeUrl: "https://play.google.com/store/apps/details?id=in.xweet.wallpapers",
     update: {
-      latestVersion: "1.0.0",
-      latestBuild: 1,
+      latestVersion: "1.2.0",
+      latestBuild: 3,
       minimumBuild: 1,
       title: "Xweet Wallpapers",
-      changelog: ["Initial release"],
+      changelog: [
+        "Apple-style pair & Clock Studio enhancements",
+        "Performance and caching improvements",
+      ],
       storeUrl: "https://play.google.com/store/apps/details?id=in.xweet.wallpapers",
     },
     maintenance: { enabled: false, message: "" },

@@ -40,6 +40,12 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    // FCM Notification Campaigns (written by Admin SDK, readable by SuperAdmin in Suite)
+    match /notification_campaigns/{campaignId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
     // Rate limits & FreshWalls auto-bridge collections: backend Admin SDK only
     match /rate_limits/{docId} {
       allow read, write: if false;

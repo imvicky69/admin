@@ -10,6 +10,7 @@ import Tasks from './pages/Tasks';
 import Settings from './pages/Settings';
 import Wallpapers from './pages/Wallpapers';
 import AppConfigs from './pages/AppConfigs';
+import Notifications from './pages/Notifications';
 import AuthPage from './pages/Auth';
 
 function Layout() {
@@ -38,6 +39,7 @@ function App() {
             <Route path="tasks" element={<Tasks />} />
             <Route path="wallpapers" element={<Wallpapers />} />
             <Route path="apps" element={<AppConfigs />} />
+            <Route path="notifications" element={<Notifications />} />
             <Route path="settings" element={<Settings />} />
           </Route>
         </Routes>

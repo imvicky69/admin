@@ -73,6 +73,12 @@ const mainNavItems: NavItemConfig[] = [
     badgeVariant: "indigo",
   },
   {
+    to: "/notifications",
+    icon: Bell,
+    label: "Push Alerts",
+    badgeVariant: "indigo",
+  },
+  {
     to: "/pipeline",
     icon: Columns3,
     label: "Pipeline",

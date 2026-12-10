@@ -1,0 +1,53 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "bingo_presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "bingo_invites": {
+      "$toUid": {
+        ".read": "auth != null && auth.uid === $toUid",
+        "$matchId": {
+          ".read": "auth != null && (auth.uid === $toUid || data.child('fromUid').val() === auth.uid)",
+          ".write": "auth != null && (auth.uid === $toUid || (!data.exists() && newData.child('fromUid').val() === auth.uid) || data.child('fromUid').val() === auth.uid)"
+        }
+      }
+    },
+    "bingo_room_codes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (data.exists() && data.child('hostUid').val() === auth.uid))"
+      }
+    },
+    "bingo_matches": {
+      "$matchId": {
+        "public": {
+          ".read": "auth != null && (data.child('p1Uid').val() === auth.uid || data.child('p2Uid').val() === auth.uid || data.child('phase').val() === 'waiting')",
+          ".write": "auth != null && ((!data.exists() && newData.child('p1Uid').val() === auth.uid) || (data.exists() && data.child('phase').val() === 'waiting' && (!data.child('p2Uid').exists() || data.child('p2Uid').val() === null || data.child('p2Uid').val() === '' || data.child('p2Uid').val() === auth.uid) && newData.child('p1Uid').val() === data.child('p1Uid').val() && newData.child('p2Uid').val() === auth.uid) || (data.exists() && (data.child('p1Uid').val() === auth.uid || data.child('p2Uid').val() === auth.uid)))"
+        },
+        "players": {
+          ".read": "auth != null && (root.child('bingo_matches').child($matchId).child('public/p1Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/p2Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/phase').val() === 'waiting')",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('bingo_matches').child($matchId).child('public/p1Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/p2Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/phase').val() === 'waiting')"
+          }
+        },
+        "moves": {
+          ".read": "auth != null && (root.child('bingo_matches').child($matchId).child('public/p1Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/p2Uid').val() === auth.uid)",
+          "$turnIndex": {
+            ".write": "auth != null && !data.exists() && root.child('bingo_matches').child($matchId).child('public/phase').val() === 'playing' && root.child('bingo_matches').child($matchId).child('public/currentTurnUid').val() === auth.uid && newData.child('by').val() === auth.uid && newData.child('number').isNumber() && newData.child('number').val() >= 1 && newData.child('number').val() <= 25"
+          }
+        },
+        "boards": {
+          "$uid": {
+            ".read": "auth != null && (auth.uid === $uid || (root.child('bingo_matches').child($matchId).child('public/phase').val() === 'finished' && (root.child('bingo_matches').child($matchId).child('public/p1Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/p2Uid').val() === auth.uid)))",
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('bingo_matches').child($matchId).child('public/phase').val() === 'setup' && (root.child('bingo_matches').child($matchId).child('public/p1Uid').val() === auth.uid || root.child('bingo_matches').child($matchId).child('public/p2Uid').val() === auth.uid) && newData.child('cells').hasChildren()"
+          }
+        }
+      }
+    }
+  }
+}

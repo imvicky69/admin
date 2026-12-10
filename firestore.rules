@@ -70,6 +70,16 @@ service cloud.firestore {
         allow create, update, delete: if isSignedIn()
           && (request.auth.uid == uid || request.auth.uid == friendUid);
       }
+
+      match /fcm_tokens/{tokenHash} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+    }
+
+    match /bingo_matches_history/{matchId} {
+      allow read: if isSignedIn()
+        && request.auth.uid in resource.data.participants;
+      allow write: if false;
     }
 
     match /friend_requests/{pairId} {

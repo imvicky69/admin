@@ -115,5 +115,21 @@ service cloud.firestore {
     match /freshwalls_bridge_runs/{docId} {
       allow read, write: if false;
     }
+
+    // Xweet Wallpapers public catalog (writes restricted to Admin SDK)
+    match /wallpapers/{wallpaperId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /authors/{authorId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /collections/{collectionId} {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

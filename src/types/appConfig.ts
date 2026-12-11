@@ -74,7 +74,14 @@ export const DEFAULT_APP_CONFIG_PRESETS: AppConfigDoc[] = [
     },
     maintenance: { enabled: false, message: "" },
     announcement: { enabled: false, message: "" },
-    customConfig: {},
+    customConfig: {
+      dailyNotificationEnabled: false,
+      dailyNotificationTitle: "Today's Fresh Wallpaper Pick",
+      dailyNotificationBody:
+        "A new minimal drop is ready for your home & lock screen.",
+      dailyNotificationRoute: "new_drops",
+      dailyNotificationAutoPickNewest: true,
+    },
   },
   {
     schemaVersion: 1,
